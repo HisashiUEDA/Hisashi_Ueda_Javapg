@@ -5,6 +5,7 @@ public class App { // このプログラムのクラス名をAppにします。
     public static void main(String[] args) throws Exception { // main（実行開始地点）で例外を呼び出し元に渡せるようにします。
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0); // 8080番ポートでWebサーバーを用意します。
         server.createContext("/", exchange -> { // /（トップページ）への要求を受け取る処理を直接書きます。
+            System.out.println("ハンドラが動いた"); // ハンドラが呼び出されたことを表示します。
             String message = "Hello, java!"; // ブラウザに返す文字を用意します。
             exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=UTF-8"); // 応答をUTF-8のテキストとして指定します。
             byte[] body = message.getBytes("UTF-8"); // 文字をUTF-8のデータに変換します。
