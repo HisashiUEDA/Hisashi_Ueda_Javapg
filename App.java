@@ -1,5 +1,6 @@
 import com.sun.net.httpserver.HttpServer; // Java標準の簡易Webサーバーを使います。
 import java.net.InetSocketAddress; // 待ち受けるポート番号を指定するために使います。
+import java.net.URLDecoder; // URLで変換された文字を元に戻すために使います。
 
 public class App { // このプログラムのクラス名をAppにします。
     public static void main(String[] args) throws Exception { // main（実行開始地点）で例外を呼び出し元に渡せるようにします。
@@ -8,7 +9,9 @@ public class App { // このプログラムのクラス名をAppにします。
             String path = exchange.getRequestURI().getPath(); // アクセスされたパス（URLの末尾部分）を取り出します。
             String message; // 返す文字を入れる変数（値を置いておく箱）を用意します。
             if (path.equals("/hello")) { // pathが/helloと同じか比べます。
-                message = "こんにちは！"; // /helloに返す文字を入れます。
+                String query = exchange.getRequestURI().getRawQuery(); // URLのクエリ（?の後ろの文字列）を取り出します。
+                String name = query == null ? "ゲスト" : URLDecoder.decode(query.substring(5), "UTF-8"); // クエリが無ければゲスト、あればUTF-8で名前を元に戻します。
+                message = "こんにちは、" + name + "さん！"; // 名前を挨拶に足して返す文字にします。
             } else if (path.equals("/bye")) { // pathが/byeと同じか比べます。
                 message = "さようなら！"; // /byeに返す文字を入れます。
             } else if (path.equals("/menu")) { // pathが/menuと同じか比べます。
