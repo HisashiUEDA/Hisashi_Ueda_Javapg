@@ -64,15 +64,21 @@ public class App { // このプログラムのクラス名をAppにします。
                 exchange.close(); // ★追加
                 return; // ★追加
             } else if (path.equals("/")) { // トップページにフォームとTodo一覧を表示します。
-                String html = "<form method='post' action='/add'><input name='todo'><button>追加</button></form><ul>"; // 入力フォームとHTMLの一覧を開始します。
-                for (Todo todo : todos) { // 保存したTodoを1件ずつ取り出します。★変更
-                    String mark = ""; // 完了済みの印を空で用意します。★変更
-                    if (todo.isDone()) { // Todoが完了済みか確認します。★変更
-                        mark = " ✔"; // 完了済みのTodoに印を付けます。★変更
-                    } // 完了済みかどうかの確認はここまでです。★変更
-                    html += "<li>" + todo.getTitle() + mark + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // ★追加
-                } // TodoをHTMLに追加する処理を終えます。
-                html += "</ul>"; // HTMLの一覧を閉じます。
+                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-size:16px;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // ★変更
+                if (todos.isEmpty()) { // ★追加
+                    html += "<p>いま、やることはありません</p>"; // ★追加
+                } else { // ★追加
+                    html += "<ul>"; // ★追加
+                    for (Todo todo : todos) { // 保存したTodoを1件ずつ取り出します。★変更
+                        String mark = ""; // 完了済みの印を空で用意します。★変更
+                        if (todo.isDone()) { // Todoが完了済みか確認します。★変更
+                            mark = " ✔"; // 完了済みのTodoに印を付けます。★変更
+                        } // 完了済みかどうかの確認はここまでです。★変更
+                        html += "<li>" + todo.getTitle() + mark + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // ★追加
+                    } // TodoをHTMLに追加する処理を終えます。
+                    html += "</ul>"; // HTMLの一覧を閉じます。
+                } // ★追加
+                html += "</body></html>"; // ★追加
                 message = html; // 組み立てたHTMLを返す内容にします。
                 exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8"); // トップページをUTF-8のHTMLとして指定します。
             } else { // どちらのパスにも当てはまらないときはこちらを使います。
