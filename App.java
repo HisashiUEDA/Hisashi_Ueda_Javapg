@@ -201,13 +201,41 @@ public class App { // このプログラムのクラス名をAppにします。
                 exchange.close(); // ★追加
                 return; // ★追加
             } else if (path.equals("/")) { // トップページにフォームとTodo一覧を表示します。
-                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo']{flex:1;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // ★変更
-                List<Todo> todos; // DBから取得したTodo一覧を入れます。
+                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo']{flex:1;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}.filters{display:flex;gap:8px;margin-bottom:16px}.filters a{padding:6px 10px;border-radius:6px;background:#fff;border:1px solid #d1d5db;color:#374151;text-decoration:none}.filters a.active{background:#2563eb;border-color:#2563eb;color:#fff}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // ★変更
+                List<Todo> allTodos; // DBから取得した全Todo一覧を入れます。
                 try { // DB検索時のエラーを処理します。
-                    todos = getTodos(); // SQLiteからTodo一覧を取得します。
+                    allTodos = getTodos(); // SQLiteから全Todo一覧を取得します。
                 } catch (SQLException e) { // DB検索に失敗した場合を処理します。
                     throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
                 } // DB検索処理を終えます。
+
+                String filter = "all"; // 表示するTodoの絞り込み条件を用意します。
+                String query = exchange.getRequestURI().getQuery(); // URLのクエリ文字列を取り出します。
+                if (query != null) { // クエリがあるか確認します。
+                    if (query.equals("filter=todo")) { // 未完了だけか確認します。
+                        filter = "todo"; // 未完了だけ表示する条件にします。
+                    } else if (query.equals("filter=done")) { // 完了だけか確認します。
+                        filter = "done"; // 完了だけ表示する条件にします。
+                    } // クエリ条件の確認を終えます。
+                } // クエリの読み取りを終えます。
+
+                List<Todo> todos = new ArrayList<>(); // 絞り込み後のTodo一覧を用意します。
+                for (Todo todo : allTodos) { // 全Todoを1件ずつ確認します。
+                    if (filter.equals("todo") && !todo.isDone()) { // 未完了フィルターで未完了なら追加します。
+                        todos.add(todo); // 未完了Todoを絞り込み一覧へ追加します。
+                    } else if (filter.equals("done") && todo.isDone()) { // 完了フィルターで完了なら追加します。
+                        todos.add(todo); // 完了Todoを絞り込み一覧へ追加します。
+                    } else if (filter.equals("all")) { // 全部フィルターなら追加します。
+                        todos.add(todo); // Todoを絞り込み一覧へ追加します。
+                    } // 絞り込み条件の処理を終えます。
+                } // 全Todoの絞り込みを終えます。
+
+                html += "<nav class='filters'>"; // 絞り込み切り替えを開始します。
+                html += "<a class='" + (filter.equals("todo") ? "active" : "") + "' href='/?filter=todo'>未完了だけ</a>"; // 未完了フィルターへのリンクを追加します。
+                html += "<a class='" + (filter.equals("done") ? "active" : "") + "' href='/?filter=done'>完了だけ</a>"; // 完了フィルターへのリンクを追加します。
+                html += "<a class='" + (filter.equals("all") ? "active" : "") + "' href='/'>全部</a>"; // 全部フィルターへのリンクを追加します。
+                html += "</nav>"; // 絞り込み切り替えを終了します。
+
                 if (todos.isEmpty()) { // 一覧が空か確認します。
                     html += "<p>いま、やることはありません</p>"; // ★追加
                 } else { // ★追加
