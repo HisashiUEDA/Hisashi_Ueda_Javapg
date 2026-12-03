@@ -5,56 +5,151 @@ import java.net.URLDecoder; // URLで変換された文字を元に戻すため�
 import java.nio.charset.StandardCharsets; // UTF-8で文字を扱うために使います。
 import java.nio.file.Files; // ファイルの読み書きに使います。
 import java.nio.file.Path; // 保存先のパスを表すために使います。
+import java.sql.Connection; // SQLiteとの接続を保持します。
+import java.sql.DriverManager; // JDBC接続を作成します。
+import java.sql.PreparedStatement; // 値を設定したSQLを実行します。
+import java.sql.ResultSet; // SQLの検索結果を読み取ります。
+import java.sql.SQLException; // SQLで発生する例外を扱います。
+import java.sql.Statement; // 値を含まないSQLを実行します。
 import java.util.ArrayList; // Todoを順番に入れる一覧を作るために使います。
 import java.util.List; // Todoの一覧を扱うために使います。
 
 public class App { // このプログラムのクラス名をAppにします。
-    static List<Todo> todos = new ArrayList<>(); // Todoクラスの一覧を用意します。★変更
-    static int nextId = 1; // 次に振る番号を1から始めます。★変更
+    static Connection connection; // SQLiteへの接続を保持します。
 
-    static void save() throws IOException { // Todo一覧をCSVファイルへ保存します。
-        List<String> lines = new ArrayList<>(); // CSVへ書き出す各行を用意します。
-        for (Todo todo : todos) { // Todoを1件ずつCSVの行にします。
-            String title = todo.getTitle(); // 保存するタイトルを取り出します。
-            if (title.contains(",") || title.contains("\"") || title.contains("\n") || title.contains("\r")) { // CSVで特別扱いする文字を含むか確認します。
-                title = "\"" + title.replace("\"", "\"\"") + "\""; // 引用符で囲み、内部の引用符を二重にします。
-            } // タイトルのCSV用変換はここまでです。
-            lines.add(todo.getId() + "," + (todo.isDone() ? "1" : "0") + "," + title); // id、完了状態、タイトルを1行にします。
-        } // Todo一覧をCSVの行にする処理はここまでです。
-        Files.write(Path.of("todos.csv"), lines, StandardCharsets.UTF_8); // UTF-8でtodos.csvへ全件を書き込みます。
-    } // saveメソッドはここまでです。
+    static void initializeDatabase() throws SQLException, IOException { // DBへ接続し、必要なテーブルを準備します。
+        connection = DriverManager.getConnection("jdbc:sqlite:todos.db"); // プロジェクト直下のファイルDBへ接続します。
+        try (Statement statement = connection.createStatement()) { // 初期化SQLを実行します。
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY AUTOINCREMENT, done INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL)"); // Todoテーブルを無ければ作成します。
+            ResultSet versionResult = statement.executeQuery("PRAGMA user_version"); // CSV移行済みかを調べます。
+            int version = versionResult.next() ? versionResult.getInt(1) : 0; // データベースの移行番号を読み取ります。
+            versionResult.close(); // 移行番号の検索結果を閉じます。
+            if (version == 0) { // 初回移行が済んでいないか確認します。
+                importCsvIfPresent(); // 既存CSVがあれば一度だけDBへ取り込みます。
+                statement.execute("PRAGMA user_version = 1"); // CSV移行済みとして記録します。
+            } // 初回移行の処理はここまでです。
+        } // 初期化SQLの処理を終えます。
+    } // DB初期化メソッドを終えます。
 
-    static void load() throws IOException { // CSVファイルからTodo一覧を読み込みます。
-        Path file = Path.of("todos.csv"); // 読み込むファイルの場所を指定します。
-        todos.clear(); // 読み込み前に一覧を空にします。
-        nextId = 1; // 次の番号を初期値に戻します。
-        if (!Files.exists(file)) { // 保存ファイルがまだ無いか確認します。
-            return; // ファイルが無ければ空の一覧のまま戻ります。
-        } // ファイルの有無の確認はここまでです。
-        for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) { // UTF-8でファイルを読み、各行を処理します。
-            String[] fields = line.split(",", 3); // 最初の2つのカンマで3項目に分けます。
-            if (fields.length != 3) { // 項目数が足りない行か確認します。
-                continue; // 不正な行は読み飛ばします。
-            } // 項目数の確認はここまでです。
-            try { // idを数値に変換できるか確認します。
-                int id = Integer.parseInt(fields[0]); // 1つ目の項目からidを読み取ります。
-                String title = fields[2]; // 3つ目の項目からタイトルを読み取ります。
-                if (title.length() >= 2 && title.startsWith("\"") && title.endsWith("\"")) { // タイトルがCSVの引用符で囲まれているか確認します。
-                    title = title.substring(1, title.length() - 1).replace("\"\"", "\""); // 囲みを外し、二重の引用符を元に戻します。
-                } // タイトルのCSV用変換を戻す処理はここまでです。
-                Todo todo = new Todo(id, title); // 読み込んだidとタイトルでTodoを作ります。
-                todo.setDone(fields[1].equals("1")); // 2つ目の項目から完了状態を復元します。
-                todos.add(todo); // 復元したTodoを一覧に追加します。
-                nextId = Math.max(nextId, id + 1); // 最大idの次の番号を次回の番号にします。
-            } catch (NumberFormatException e) { // idが数値でない場合を処理します。
-                continue; // idが不正な行は読み飛ばします。
-            } // idの読み込み処理はここまでです。
-        } // CSVの全行を読み込む処理はここまでです。
-    } // loadメソッドはここまでです。
+    static void importCsvIfPresent() throws SQLException, IOException { // 既存CSVを初回だけDBへ取り込みます。
+        Path csv = Path.of("todos.csv"); // 既存CSVの場所を指定します。
+        if (!Files.exists(csv)) { // CSVが無いか確認します。
+            return; // 無ければ取り込みません。
+        } // CSVの有無の確認を終えます。
+        try (PreparedStatement insert = connection.prepareStatement("INSERT OR IGNORE INTO todos (id, done, title) VALUES (?, ?, ?)")) { // Todo登録SQLを準備します。
+            for (String line : Files.readAllLines(csv, StandardCharsets.UTF_8)) { // UTF-8でCSVの各行を読み込みます。
+                String[] fields = line.split(",", 3); // id、完了状態、タイトルに分割します。
+                if (fields.length != 3) { // 3項目そろっているか確認します。
+                    continue; // 不正な行を取り込みません。
+                } // 項目数の確認を終えます。
+                try { // IDと完了状態を検査します。
+                    int id = Integer.parseInt(fields[0]); // CSVからIDを読み取ります。
+                    int done = Integer.parseInt(fields[1]); // CSVから完了状態を読み取ります。
+                    String title = fields[2]; // CSVからタイトルを読み取ります。
+                    if (title.length() >= 2 && title.startsWith("\"") && title.endsWith("\"")) { // 引用符で囲まれたタイトルか確認します。
+                        title = title.substring(1, title.length() - 1).replace("\"\"", "\""); // タイトルをCSV形式から戻します。
+                    } // タイトル変換を終えます。
+                    insert.setInt(1, id); // IDをSQLへ設定します。
+                    insert.setInt(2, done == 1 ? 1 : 0); // 完了状態をSQLへ設定します。
+                    insert.setString(3, title); // タイトルをSQLへ設定します。
+                    insert.executeUpdate(); // TodoをDBへ追加します。
+                } catch (NumberFormatException e) { // 数値項目が不正な場合を処理します。
+                    continue; // 不正な行を読み飛ばします。
+                } // CSV行の取り込みを終えます。
+            } // CSVの全行を処理します。
+        } // CSV移行用SQLを閉じます。
+    } // CSV移行メソッドを終えます。
+
+    static List<Todo> getTodos() throws SQLException { // DBからTodo一覧を取得します。
+        List<Todo> resultTodos = new ArrayList<>(); // 取得結果を入れる一覧を作ります。
+        try (Statement statement = connection.createStatement(); // 検索SQLを実行します。
+                ResultSet results = statement.executeQuery("SELECT id, done, title FROM todos ORDER BY id")) { // ID順にTodoを検索します。
+            while (results.next()) { // 検索結果を1件ずつ読み取ります。
+                Todo todo = new Todo(results.getInt("id"), results.getString("title")); // DBのIDとタイトルからTodoを作ります。
+                todo.setDone(results.getInt("done") == 1); // DBの完了状態を設定します。
+                resultTodos.add(todo); // Todoを一覧へ追加します。
+            } // 検索結果の読み取りを終えます。
+        } // 検索SQLと結果を閉じます。
+        return resultTodos; // 取得した一覧を返します。
+    } // Todo取得メソッドを終えます。
+
+    static String todosToJson(List<Todo> todos) { // Todo一覧をJSON配列に変換します。
+        StringBuilder json = new StringBuilder("["); // JSON配列の先頭を用意します。
+        for (int index = 0; index < todos.size(); index++) { // Todoを順にJSONへ変換します。
+            Todo todo = todos.get(index); // 変換するTodoを取り出します。
+            if (index > 0) { // 2件目以降か確認します。
+                json.append(","); // JSON要素の区切りを追加します。
+            } // 区切り文字の処理を終えます。
+            json.append("{\"title\":\"").append(escapeJson(todo.getTitle())).append("\",\"done\":").append(todo.isDone()).append("}"); // titleとdoneをJSONオブジェクトにします。
+        } // Todo一覧の変換を終えます。
+        return json.append("]").toString(); // JSON配列を閉じて文字列として返します。
+    } // JSON変換メソッドを終えます。
+
+    static String escapeJson(String value) { // JSON文字列内の特殊文字をエスケープします。
+        StringBuilder escaped = new StringBuilder(); // エスケープ後の文字列を作ります。
+        for (int index = 0; index < value.length(); index++) { // 文字列を1文字ずつ確認します。
+            char character = value.charAt(index); // 現在の文字を取り出します。
+            switch (character) { // JSONで特別な意味を持つ文字を判定します。
+                case '"' -> escaped.append("\\\""); // 二重引用符をエスケープします。
+                case '\\' -> escaped.append("\\\\"); // バックスラッシュをエスケープします。
+                case '\b' -> escaped.append("\\b"); // バックスペースをエスケープします。
+                case '\f' -> escaped.append("\\f"); // フォームフィードをエスケープします。
+                case '\n' -> escaped.append("\\n"); // 改行をエスケープします。
+                case '\r' -> escaped.append("\\r"); // 復帰をエスケープします。
+                case '\t' -> escaped.append("\\t"); // タブをエスケープします。
+                default -> { // その他の文字を処理します。
+                    if (character < 0x20) { // JSONでそのまま書けない制御文字か確認します。
+                        escaped.append(String.format("\\u%04x", (int) character)); // 制御文字をUnicode形式にします。
+                    } else { // 通常の文字の場合はこちらです。
+                        escaped.append(character); // 文字をそのまま追加します。
+                    } // 制御文字かどうかの判定を終えます。
+                } // その他の文字の処理を終えます。
+            } // 特殊文字の処理を終えます。
+        } // 文字列全体のエスケープを終えます。
+        return escaped.toString(); // エスケープ済み文字列を返します。
+    } // JSONエスケープメソッドを終えます。
+
+    static void addTodo(String title) throws SQLException { // TodoをDBへ登録します。
+        try (PreparedStatement insert = connection.prepareStatement("INSERT INTO todos (done, title) VALUES (0, ?)")) { // 登録SQLを準備します。
+            insert.setString(1, title); // タイトルをSQLへ設定します。
+            insert.executeUpdate(); // TodoをDBへ登録します。
+        } // 登録SQLを閉じます。
+    } // Todo登録メソッドを終えます。
+
+    static void completeTodo(int id) throws SQLException { // Todoを完了状態にします。
+        try (PreparedStatement update = connection.prepareStatement("UPDATE todos SET done = 1 WHERE id = ?")) { // 完了更新SQLを準備します。
+            update.setInt(1, id); // 対象のIDを設定します。
+            update.executeUpdate(); // DB上の完了状態を更新します。
+        } // 更新SQLを閉じます。
+    } // Todo完了メソッドを終えます。
+
+    static void deleteTodo(int id) throws SQLException { // TodoをDBから削除します。
+        try (PreparedStatement delete = connection.prepareStatement("DELETE FROM todos WHERE id = ?")) { // 削除SQLを準備します。
+            delete.setInt(1, id); // 対象のIDを設定します。
+            delete.executeUpdate(); // TodoをDBから削除します。
+        } // 削除SQLを閉じます。
+    } // Todo削除メソッドを終えます。
 
     public static void main(String[] args) throws Exception { // main（実行開始地点）で例外を呼び出し元に渡せるようにします。
-        load(); // 起動時にtodos.csvからTodo一覧を復元します。
+        initializeDatabase(); // 起動時にSQLiteへ接続し、DBを準備します。
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0); // 8080番ポートでWebサーバーを用意します。
+        server.createContext("/api/todos", exchange -> { // Todo一覧をJSONで返すAPIを追加します。
+            if (!exchange.getRequestMethod().equals("GET")) { // GET以外の要求か確認します。
+                exchange.sendResponseHeaders(405, -1); // GET以外にはMethod Not Allowedを返します。
+                exchange.close(); // API応答を閉じます。
+                return; // API処理を終えます。
+            } // HTTPメソッドの確認を終えます。
+            try { // DB検索とJSON応答を処理します。
+                byte[] body = todosToJson(getTodos()).getBytes(StandardCharsets.UTF_8); // Todo一覧をJSONにしてUTF-8へ変換します。
+                exchange.getResponseHeaders().set("Content-Type", "application/json"); // JSONのContent-Typeを指定します。
+                exchange.sendResponseHeaders(200, body.length); // 成功応答とデータ長を送ります。
+                exchange.getResponseBody().write(body); // JSONデータを応答へ書き込みます。
+            } catch (SQLException e) { // DB検索に失敗した場合を処理します。
+                throw new IOException(e); // HTTPハンドラーが扱える入出力例外に変換します。
+            } finally { // 成功・失敗にかかわらず応答を閉じます。
+                exchange.close(); // API応答を閉じます。
+            } // DB検索とJSON応答の処理を終えます。
+        }); // Todo一覧APIの設定を終えます。
         server.createContext("/", exchange -> { // /（トップページ）への要求を受け取る処理を直接書きます。
             String path = exchange.getRequestURI().getPath(); // アクセスされたパス（URLの末尾部分）を取り出します。
             String method = exchange.getRequestMethod(); // 要求がGETかPOSTかを取り出します。
@@ -65,9 +160,11 @@ public class App { // このプログラムのクラス名をAppにします。
                 String value = body.substring(5); // todo= の5文字を取り除きます。
                 String title = URLDecoder.decode(value, StandardCharsets.UTF_8); // URL形式の日本語をタイトルに戻します。★変更
                 if (!title.isEmpty()) { // 入力が空でないときだけ保存します。★変更
-                    todos.add(new Todo(nextId, title)); // 番号とタイトルを持つTodoを一覧に追加します。★変更
-                    nextId++; // 次に使う番号を1つ進めます。★変更
-                    save(); // Todoを追加した一覧をtodos.csvへ保存します。
+                    try { // DB登録時のエラーを処理します。
+                        addTodo(title); // TodoをSQLiteへ登録します。
+                    } catch (SQLException e) { // DB登録に失敗した場合を処理します。
+                        throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
+                    } // DB登録処理を終えます。
                 } // 空でない入力を追加する処理はここまでです。
                 exchange.getResponseHeaders().set("Location", "/"); // 戻り先をトップページに指定します。
                 exchange.sendResponseHeaders(303, -1); // トップページへ戻る応答を送ります。
@@ -78,14 +175,10 @@ public class App { // このプログラムのクラス名をAppにします。
                 if (query != null && query.startsWith("id=") && query.length() > 3) { // ★追加
                     try { // ★追加
                         int id = Integer.parseInt(query.substring(3)); // ★追加
-                        for (Todo todo : todos) { // ★追加
-                            if (todo.getId() == id) { // ★追加
-                                todo.setDone(true); // ★追加
-                                save(); // 完了状態をtodos.csvへ保存します。
-                                break; // ★追加
-                            } // ★追加
-                        } // ★追加
+                        completeTodo(id); // 指定TodoをSQLite上で完了状態にします。
                     } catch (NumberFormatException e) { // ★追加
+                    } catch (SQLException e) { // DB更新に失敗した場合を処理します。
+                        throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
                     } // ★追加
                 } // ★追加
                 exchange.getResponseHeaders().set("Location", "/"); // ★追加
@@ -97,9 +190,10 @@ public class App { // このプログラムのクラス名をAppにします。
                 if (query != null && query.startsWith("id=") && query.length() > 3) { // ★追加
                     try { // ★追加
                         int id = Integer.parseInt(query.substring(3)); // ★追加
-                        todos.removeIf(todo -> todo.getId() == id); // ★追加
-                        save(); // 削除後の一覧をtodos.csvへ保存します。
+                        deleteTodo(id); // 指定TodoをSQLiteから削除します。
                     } catch (NumberFormatException e) { // ★追加
+                    } catch (SQLException e) { // DB削除に失敗した場合を処理します。
+                        throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
                     } // ★追加
                 } // ★追加
                 exchange.getResponseHeaders().set("Location", "/"); // ★追加
@@ -108,7 +202,13 @@ public class App { // このプログラムのクラス名をAppにします。
                 return; // ★追加
             } else if (path.equals("/")) { // トップページにフォームとTodo一覧を表示します。
                 String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-size:16px;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // ★変更
-                if (todos.isEmpty()) { // ★追加
+                List<Todo> todos; // DBから取得したTodo一覧を入れます。
+                try { // DB検索時のエラーを処理します。
+                    todos = getTodos(); // SQLiteからTodo一覧を取得します。
+                } catch (SQLException e) { // DB検索に失敗した場合を処理します。
+                    throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
+                } // DB検索処理を終えます。
+                if (todos.isEmpty()) { // 一覧が空か確認します。
                     html += "<p>いま、やることはありません</p>"; // ★追加
                 } else { // ★追加
                     html += "<ul>"; // ★追加
