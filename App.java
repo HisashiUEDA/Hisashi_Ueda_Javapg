@@ -201,7 +201,7 @@ public class App { // このプログラムのクラス名をAppにします。
                 exchange.close(); // ★追加
                 return; // ★追加
             } else if (path.equals("/")) { // トップページにフォームとTodo一覧を表示します。
-                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-size:16px;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // ★変更
+                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo']{flex:1;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // ★変更
                 List<Todo> todos; // DBから取得したTodo一覧を入れます。
                 try { // DB検索時のエラーを処理します。
                     todos = getTodos(); // SQLiteからTodo一覧を取得します。
