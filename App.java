@@ -130,6 +130,18 @@ public class App { // このプログラムのクラス名をAppにします。
         } // 削除SQLを閉じます。
     } // Todo削除メソッドを終えます。
 
+    static void editTodo(int id, String title) throws SQLException { // 指定したTodoのタイトルを更新します。
+        try (PreparedStatement update = connection.prepareStatement("UPDATE todos SET title = ? WHERE id = ?")) { // タイトル更新SQLを準備します。
+            update.setString(1, title); // 新しいタイトルを設定します。
+            update.setInt(2, id); // 対象のIDを設定します。
+            update.executeUpdate(); // TodoのタイトルをDBで更新します。
+        } // 更新SQLを閉じます。
+    } // Todoタイトル更新メソッドを終えます。
+
+    static String escapeHtml(String value) { // HTML属性内で使う文字列をエスケープします。
+        return value.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;"); // HTMLで意味を持つ文字を変換します。
+    } // HTMLエスケープメソッドを終えます。
+
     public static void main(String[] args) throws Exception { // main（実行開始地点）で例外を呼び出し元に渡せるようにします。
         initializeDatabase(); // 起動時にSQLiteへ接続し、DBを準備します。
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0); // 8080番ポートでWebサーバーを用意します。
@@ -200,6 +212,38 @@ public class App { // このプログラムのクラス名をAppにします。
                 exchange.sendResponseHeaders(303, -1); // ★追加
                 exchange.close(); // ★追加
                 return; // ★追加
+            } else if (path.equals("/edit") && method.equals("POST")) { // 編集フォームの送信を受け取ります。
+                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8); // フォーム送信内容をUTF-8で読み取ります。
+                int id = -1; // 編集対象のIDを初期化します。
+                String title = ""; // 新しいタイトルを初期化します。
+                for (String item : body.split("&")) { // フォーム項目を分割して確認します。
+                    int separator = item.indexOf('='); // 項目名と値の区切り位置を探します。
+                    if (separator < 0) { // 区切りが無ければ処理しません。
+                        continue; // 次の項目へ進みます。
+                    } // 区切りの確認を終えます。
+                    String name = item.substring(0, separator); // 項目名を取り出します。
+                    String value = URLDecoder.decode(item.substring(separator + 1), StandardCharsets.UTF_8); // 値をURL形式から戻します。
+                    if (name.equals("id")) { // ID項目か確認します。
+                        try { // IDを数値へ変換します。
+                            id = Integer.parseInt(value); // IDを設定します。
+                        } catch (NumberFormatException e) { // 数値でなければ無視します。
+                            id = -1; // IDを無効な値にします。
+                        } // ID変換を終えます。
+                    } else if (name.equals("title")) { // タイトル項目か確認します。
+                        title = value; // 新しいタイトルを設定します。
+                    } // フォーム項目の判定を終えます。
+                } // フォーム項目の処理を終えます。
+                if (id >= 0 && !title.isEmpty()) { // 有効なIDとタイトルか確認します。
+                    try { // DB更新時のエラーを処理します。
+                        editTodo(id, title); // 指定Todoのタイトルを更新します。
+                    } catch (SQLException e) { // DB更新に失敗した場合を処理します。
+                        throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
+                    } // DB更新処理を終えます。
+                } // 編集処理を終えます。
+                exchange.getResponseHeaders().set("Location", "/"); // 戻り先をトップページに指定します。
+                exchange.sendResponseHeaders(303, -1); // トップページへ戻る応答を送ります。
+                exchange.close(); // この要求への応答を閉じます。
+                return; // /editの処理をここで終えます。
             } else if (path.equals("/")) { // トップページにフォームとTodo一覧を表示します。
                 String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo']{flex:1;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}.filters{display:flex;gap:8px;margin-bottom:16px}.filters a{padding:6px 10px;border-radius:6px;background:#fff;border:1px solid #d1d5db;color:#374151;text-decoration:none}.filters a.active{background:#2563eb;border-color:#2563eb;color:#fff}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // ★変更
                 List<Todo> allTodos; // DBから取得した全Todo一覧を入れます。
@@ -263,11 +307,13 @@ public class App { // このプログラムのクラス名をAppにします。
                 } else { // ★追加
                     html += "<ul>"; // ★追加
                     for (Todo todo : todos) { // 保存したTodoを1件ずつ取り出します。★変更
-                        String mark = ""; // 完了済みの印を空で用意します。★変更
-                        if (todo.isDone()) { // Todoが完了済みか確認します。★変更
-                            mark = " ✔"; // 完了済みのTodoに印を付けます。★変更
-                        } // 完了済みかどうかの確認はここまでです。★変更
-                        html += "<li>" + todo.getTitle() + mark + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // ★追加
+                        html += "<li>"; // Todo項目のliタグを開始します。
+                        html += "<form method='post' action='/edit' style='display:flex;flex:1;gap:8px;'>"; // そのTodo専用の編集フォームを作ります。
+                        html += "<input type='hidden' name='id' value='" + todo.getId() + "'>"; // 編集対象のIDをフォームへ設定します。
+                        html += "<input name='title' value='" + escapeHtml(todo.getTitle()) + "' style='flex:1'>"; // 新しいタイトルを入力する欄を表示します。
+                        html += "<button type='submit'>編集</button>"; // タイトル更新ボタンを表示します。
+                        html += "</form>"; // 編集フォームを閉じます。
+                        html += (todo.isDone() ? " ✔" : "") + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // 完了・削除リンクを表示してliを閉じます。
                     } // TodoをHTMLに追加する処理を終えます。
                     html += "</ul>"; // HTMLの一覧を閉じます。
                 } // ★追加
