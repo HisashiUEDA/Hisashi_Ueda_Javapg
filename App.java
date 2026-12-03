@@ -136,6 +136,12 @@ public class App { // このプログラムのクラス名をAppにします。
         } // 削除SQLを閉じます。
     } // Todo削除メソッドを終えます。
 
+    static void deleteCompletedTodos() throws SQLException { // 完了済みTodoをDBから削除します。
+        try (Statement statement = connection.createStatement()) { // 削除SQLを実行します。
+            statement.executeUpdate("DELETE FROM todos WHERE done = 1"); // 完了済みTodoを削除します。
+        } // 削除SQLを閉じます。
+    } // 完了済みTodo削除メソッドを終えます。
+
     static void editTodo(int id, String title) throws SQLException { // 指定したTodoのタイトルを更新します。
         try (PreparedStatement update = connection.prepareStatement("UPDATE todos SET title = ? WHERE id = ?")) { // タイトル更新SQLを準備します。
             update.setString(1, title); // 新しいタイトルを設定します。
@@ -234,6 +240,16 @@ public class App { // このプログラムのクラス名をAppにします。
                 exchange.sendResponseHeaders(303, -1); // ★追加
                 exchange.close(); // ★追加
                 return; // ★追加
+            } else if (path.equals("/delete-completed") && method.equals("POST")) { // 完了済みTodoの一括削除を受け取ります。
+                try { // DB削除時のエラーを処理します。
+                    deleteCompletedTodos(); // doneが1のTodoをすべて削除します。
+                } catch (SQLException e) { // DB削除に失敗した場合を処理します。
+                    throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
+                } // DB削除処理を終えます。
+                exchange.getResponseHeaders().set("Location", "/"); // 戻り先をトップページに指定します。
+                exchange.sendResponseHeaders(303, -1); // トップページへ戻る応答を送ります。
+                exchange.close(); // この要求への応答を閉じます。
+                return; // 一括削除処理をここで終えます。
             } else if (path.equals("/edit") && method.equals("POST")) { // 編集フォームの送信を受け取ります。
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8); // フォーム送信内容をUTF-8で読み取ります。
                 int id = -1; // 編集対象のIDを初期化します。
@@ -371,6 +387,7 @@ public class App { // このプログラムのクラス名をAppにします。
                     } // 完了済みかどうかの確認を終えます。
                 } // Todo一覧の件数確認を終えます。
                 html += "<p>" + todos.size() + "件中" + completedCount + "件　完了</p>"; // 件数と完了件数を表示します。
+                html += "<form method='post' action='/delete-completed' onsubmit='return confirm(\"完了済みのTodoをすべて削除しますか？\")'><button type='submit' style='background:#dc2626'>完了済みを一括削除</button></form>"; // 確認後に完了済みTodoを一括削除するボタンを追加します。
                 html += "</body></html>"; // ★追加
                 message = html; // 組み立てたHTMLを返す内容にします。
                 exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8"); // トップページをUTF-8のHTMLとして指定します。
