@@ -210,13 +210,21 @@ public class App { // このプログラムのクラス名をAppにします。
                 } // DB検索処理を終えます。
 
                 String filter = "all"; // 表示するTodoの絞り込み条件を用意します。
+                String sort = "new"; // 並び替え条件を新しい順で初期化します。
                 String query = exchange.getRequestURI().getQuery(); // URLのクエリ文字列を取り出します。
                 if (query != null) { // クエリがあるか確認します。
-                    if (query.equals("filter=todo")) { // 未完了だけか確認します。
-                        filter = "todo"; // 未完了だけ表示する条件にします。
-                    } else if (query.equals("filter=done")) { // 完了だけか確認します。
-                        filter = "done"; // 完了だけ表示する条件にします。
-                    } // クエリ条件の確認を終えます。
+                    String[] parameters = query.split("&"); // 複数のクエリを項目ごとに分割します。
+                    for (String parameter : parameters) { // クエリ項目を1件ずつ確認します。
+                        if (parameter.equals("filter=todo")) { // 未完了だけか確認します。
+                            filter = "todo"; // 未完了だけ表示する条件にします。
+                        } else if (parameter.equals("filter=done")) { // 完了だけか確認します。
+                            filter = "done"; // 完了だけ表示する条件にします。
+                        } else if (parameter.equals("sort=name")) { // 名前順か確認します。
+                            sort = "name"; // 名前順に並び替える条件にします。
+                        } else if (parameter.equals("sort=new")) { // 新しい順か確認します。
+                            sort = "new"; // 新しい順に並び替える条件にします。
+                        } // クエリ項目の確認を終えます。
+                    } // クエリ項目の処理を終えます。
                 } // クエリの読み取りを終えます。
 
                 List<Todo> todos = new ArrayList<>(); // 絞り込み後のTodo一覧を用意します。
@@ -230,11 +238,25 @@ public class App { // このプログラムのクラス名をAppにします。
                     } // 絞り込み条件の処理を終えます。
                 } // 全Todoの絞り込みを終えます。
 
+                if (sort.equals("name")) { // 名前順ソートか確認します。
+                    todos.sort((a, b) -> a.getTitle().compareToIgnoreCase(b.getTitle())); // タイトルのアルファベット順でソートします。
+                } else { // 新しい順ソートの場合はこちらです。
+                    todos.sort((a, b) -> b.getId() - a.getId()); // IDの降順でソートします。
+                } // ソート処理を終えます。
+
                 html += "<nav class='filters'>"; // 絞り込み切り替えを開始します。
-                html += "<a class='" + (filter.equals("todo") ? "active" : "") + "' href='/?filter=todo'>未完了だけ</a>"; // 未完了フィルターへのリンクを追加します。
-                html += "<a class='" + (filter.equals("done") ? "active" : "") + "' href='/?filter=done'>完了だけ</a>"; // 完了フィルターへのリンクを追加します。
-                html += "<a class='" + (filter.equals("all") ? "active" : "") + "' href='/'>全部</a>"; // 全部フィルターへのリンクを追加します。
+                String filterQuery = filter.equals("todo") ? "filter=todo" : filter.equals("done") ? "filter=done" : ""; // 現在のフィルターをクエリへ変換します。
+                String sortQuery = sort.equals("name") ? "sort=name" : "sort=new"; // 現在の並び替えをクエリへ変換します。
+                html += "<a class='" + (filter.equals("todo") ? "active" : "") + "' href='/?"+ (sort.equals("name") ? "filter=todo&sort=name" : "filter=todo&sort=new") + "'>未完了だけ</a>"; // 未完了フィルターへのリンクを追加します。
+                html += "<a class='" + (filter.equals("done") ? "active" : "") + "' href='/?"+ (sort.equals("name") ? "filter=done&sort=name" : "filter=done&sort=new") + "'>完了だけ</a>"; // 完了フィルターへのリンクを追加します。
+                html += "<a class='" + (filter.equals("all") ? "active" : "") + "' href='/?" + sortQuery + "'>全部</a>"; // 全部フィルターへのリンクを追加します。
                 html += "</nav>"; // 絞り込み切り替えを終了します。
+
+                html += "<nav class='filters'>"; // 並び替え切り替えを開始します。
+                String filterPart = filterQuery.isEmpty() ? "" : filterQuery + "&"; // フィルター条件を並び替えURLへ組み立てます。
+                html += "<a class='" + (sort.equals("new") ? "active" : "") + "' href='/?" + filterPart + "sort=new'>新しい順</a>"; // 新しい順へのリンクを追加します。
+                html += "<a class='" + (sort.equals("name") ? "active" : "") + "' href='/?" + filterPart + "sort=name'>名前順</a>"; // 名前順へのリンクを追加します。
+                html += "</nav>"; // 並び替え切り替えを終了します。
 
                 if (todos.isEmpty()) { // 一覧が空か確認します。
                     html += "<p>いま、やることはありません</p>"; // ★追加
