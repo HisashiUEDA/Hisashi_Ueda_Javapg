@@ -20,7 +20,11 @@ public class App { // このプログラムのクラス名をAppにします。
     static void initializeDatabase() throws SQLException, IOException { // DBへ接続し、必要なテーブルを準備します。
         connection = DriverManager.getConnection("jdbc:sqlite:todos.db"); // プロジェクト直下のファイルDBへ接続します。
         try (Statement statement = connection.createStatement()) { // 初期化SQLを実行します。
-            statement.executeUpdate("CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY AUTOINCREMENT, done INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL)"); // Todoテーブルを無ければ作成します。
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS todos (id INTEGER PRIMARY KEY AUTOINCREMENT, done INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL, deadline TEXT NOT NULL DEFAULT '')"); // Todoテーブルに締め切り日を追加して作成します。
+            try { // deadline列が既にあるか確認します。
+                statement.executeUpdate("ALTER TABLE todos ADD COLUMN deadline TEXT NOT NULL DEFAULT ''"); // 既存テーブルへ締め切り日列を追加します。
+            } catch (SQLException e) { // 列が既に存在する場合は無視します。
+            } // deadline列の確認を終えます。
             ResultSet versionResult = statement.executeQuery("PRAGMA user_version"); // CSV移行済みかを調べます。
             int version = versionResult.next() ? versionResult.getInt(1) : 0; // データベースの移行番号を読み取ります。
             versionResult.close(); // 移行番号の検索結果を閉じます。
@@ -63,9 +67,9 @@ public class App { // このプログラムのクラス名をAppにします。
     static List<Todo> getTodos() throws SQLException { // DBからTodo一覧を取得します。
         List<Todo> resultTodos = new ArrayList<>(); // 取得結果を入れる一覧を作ります。
         try (Statement statement = connection.createStatement(); // 検索SQLを実行します。
-                ResultSet results = statement.executeQuery("SELECT id, done, title FROM todos ORDER BY id")) { // ID順にTodoを検索します。
+                ResultSet results = statement.executeQuery("SELECT id, done, title, deadline FROM todos ORDER BY id")) { // ID順に締め切り日を含めてTodoを検索します。
             while (results.next()) { // 検索結果を1件ずつ読み取ります。
-                Todo todo = new Todo(results.getInt("id"), results.getString("title")); // DBのIDとタイトルからTodoを作ります。
+                Todo todo = new Todo(results.getInt("id"), results.getString("title"), results.getString("deadline")); // DBのID、タイトル、締め切り日からTodoを作ります。
                 todo.setDone(results.getInt("done") == 1); // DBの完了状態を設定します。
                 resultTodos.add(todo); // Todoを一覧へ追加します。
             } // 検索結果の読み取りを終えます。
@@ -109,9 +113,10 @@ public class App { // このプログラムのクラス名をAppにします。
         return escaped.toString(); // エスケープ済み文字列を返します。
     } // JSONエスケープメソッドを終えます。
 
-    static void addTodo(String title) throws SQLException { // TodoをDBへ登録します。
-        try (PreparedStatement insert = connection.prepareStatement("INSERT INTO todos (done, title) VALUES (0, ?)")) { // 登録SQLを準備します。
+    static void addTodo(String title, String deadline) throws SQLException { // Todoと締め切り日をDBへ登録します。
+        try (PreparedStatement insert = connection.prepareStatement("INSERT INTO todos (done, title, deadline) VALUES (0, ?, ?)")) { // 登録SQLを準備します。
             insert.setString(1, title); // タイトルをSQLへ設定します。
+            insert.setString(2, deadline); // 締め切り日をSQLへ設定します。
             insert.executeUpdate(); // TodoをDBへ登録します。
         } // 登録SQLを閉じます。
     } // Todo登録メソッドを終えます。
@@ -169,11 +174,24 @@ public class App { // このプログラムのクラス名をAppにします。
             exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=UTF-8"); // 通常の応答をUTF-8のテキストとして指定します。
             if (path.equals("/add") && method.equals("POST")) { // POSTで送られたTodoを受け取ります。
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8); // 送られた内容をUTF-8で読み取ります。
-                String value = body.substring(5); // todo= の5文字を取り除きます。
-                String title = URLDecoder.decode(value, StandardCharsets.UTF_8); // URL形式の日本語をタイトルに戻します。★変更
-                if (!title.isEmpty()) { // 入力が空でないときだけ保存します。★変更
+                String title = ""; // Todoのタイトルを初期化します。
+                String deadline = ""; // 締め切り日を初期化します。
+                for (String item : body.split("&")) { // フォーム項目を分割します。
+                    int separator = item.indexOf('='); // 項目名と値の区切りを探します。
+                    if (separator < 0) { // 区切りが無ければ次へ進みます。
+                        continue; // 次の項目へ進みます。
+                    } // 区切りの確認を終えます。
+                    String name = item.substring(0, separator); // 項目名を取り出します。
+                    String value = URLDecoder.decode(item.substring(separator + 1), StandardCharsets.UTF_8); // 値をデコードします。
+                    if (name.equals("todo")) { // Todoタイトル項目か確認します。
+                        title = value; // タイトルを設定します。
+                    } else if (name.equals("deadline")) { // 締め切り日項目か確認します。
+                        deadline = value; // 締め切り日を設定します。
+                    } // フォーム項目の判定を終えます。
+                } // フォーム項目の処理を終えます。
+                if (!title.isEmpty()) { // 入力が空でないときだけ保存します。
                     try { // DB登録時のエラーを処理します。
-                        addTodo(title); // TodoをSQLiteへ登録します。
+                        addTodo(title, deadline); // Todoと締め切り日をSQLiteへ登録します。
                     } catch (SQLException e) { // DB登録に失敗した場合を処理します。
                         throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
                     } // DB登録処理を終えます。
@@ -245,7 +263,7 @@ public class App { // このプログラムのクラス名をAppにします。
                 exchange.close(); // この要求への応答を閉じます。
                 return; // /editの処理をここで終えます。
             } else if (path.equals("/")) { // トップページにフォームとTodo一覧を表示します。
-                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo']{flex:1;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}.filters{display:flex;gap:8px;margin-bottom:16px}.filters a{padding:6px 10px;border-radius:6px;background:#fff;border:1px solid #d1d5db;color:#374151;text-decoration:none}.filters a.active{background:#2563eb;border-color:#2563eb;color:#fff}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo'><button>追加</button></form>"; // ★変更
+                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo'],input[name='title']{flex:1;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}input[type='date']{padding:9px 10px;border:1px solid #ccc;border-radius:6px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}.filters{display:flex;gap:8px;margin-bottom:16px}.filters a{padding:6px 10px;border-radius:6px;background:#fff;border:1px solid #d1d5db;color:#374151;text-decoration:none}.filters a.active{background:#2563eb;border-color:#2563eb;color:#fff}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo' placeholder='Todoを入力'><input type='date' name='deadline'><button>追加</button></form>"; // 追加フォームに締め切り日を加えます。
                 List<Todo> allTodos; // DBから取得した全Todo一覧を入れます。
                 try { // DB検索時のエラーを処理します。
                     allTodos = getTodos(); // SQLiteから全Todo一覧を取得します。
@@ -311,6 +329,8 @@ public class App { // このプログラムのクラス名をAppにします。
                         html += "<form method='post' action='/edit' style='display:flex;flex:1;gap:8px;'>"; // そのTodo専用の編集フォームを作ります。
                         html += "<input type='hidden' name='id' value='" + todo.getId() + "'>"; // 編集対象のIDをフォームへ設定します。
                         html += "<input name='title' value='" + escapeHtml(todo.getTitle()) + "' style='flex:1'>"; // 新しいタイトルを入力する欄を表示します。
+                        String deadlineText = todo.getDeadline().isEmpty() ? "締め切りなし" : "締め切り: " + todo.getDeadline(); // 一覧に表示する締め切り日文字を作ります。
+                        html += "<span>" + escapeHtml(deadlineText) + "</span>"; // 締め切り日を一覧へ表示します。
                         html += "<button type='submit'>編集</button>"; // タイトル更新ボタンを表示します。
                         html += "</form>"; // 編集フォームを閉じます。
                         html += (todo.isDone() ? " ✔" : "") + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // 完了・削除リンクを表示してliを閉じます。
@@ -343,11 +363,13 @@ public class App { // このプログラムのクラス名をAppにします。
 class Todo { // 1件分のTodoの情報をまとめるクラスです。★変更
     private final int id; // Todoの番号を保存します。★変更
     private final String title; // Todoの内容を保存します。★変更
+    private final String deadline; // Todoの締め切り日を保存します。
     private boolean done; // Todoが完了したかを保存します。★変更
 
-    Todo(int id, String title) { // 番号と内容を受け取ってTodoを作ります。★変更
+    Todo(int id, String title, String deadline) { // 番号、内容、締め切り日を受け取ってTodoを作ります。★変更
         this.id = id; // 受け取った番号を保存します。★変更
         this.title = title; // 受け取った内容を保存します。★変更
+        this.deadline = deadline; // 受け取った締め切り日を保存します。
         this.done = false; // 作成時は未完了にします。★変更
     } // Todoを作る処理はここまでです。★変更
 
@@ -366,4 +388,8 @@ class Todo { // 1件分のTodoの情報をまとめるクラスです。★変�
     void setDone(boolean done) { // Todoの完了状態を変更します。★変更
         this.done = done; // 新しい完了状態を保存します。★変更
     } // 完了状態を変更する処理はここまでです。★変更
+
+    String getDeadline() { // Todoの締め切り日を返します。
+        return deadline; // 保存している締め切り日を返します。
+    } // 締め切り日を返す処理はここまでです。
 } // Todoクラスはここまでです。★変更
