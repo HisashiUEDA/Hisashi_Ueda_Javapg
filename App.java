@@ -221,6 +221,13 @@ public class App { // このプログラムのクラス名をAppにします。
                     } // TodoをHTMLに追加する処理を終えます。
                     html += "</ul>"; // HTMLの一覧を閉じます。
                 } // ★追加
+                int completedCount = 0; // 完了済みのTodo件数を数える箱を用意します。
+                for (Todo todo : todos) { // Todo一覧を1件ずつ確認します。
+                    if (todo.isDone()) { // Todoが完了済みか確認します。
+                        completedCount++; // 完了済みなら件数を1増やします。
+                    } // 完了済みかどうかの確認を終えます。
+                } // Todo一覧の件数確認を終えます。
+                html += "<p>" + todos.size() + "件中" + completedCount + "件　完了</p>"; // 件数と完了件数を表示します。
                 html += "</body></html>"; // ★追加
                 message = html; // 組み立てたHTMLを返す内容にします。
                 exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8"); // トップページをUTF-8のHTMLとして指定します。
