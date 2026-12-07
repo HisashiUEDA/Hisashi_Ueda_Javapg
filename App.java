@@ -387,7 +387,7 @@ public class App { // このプログラムのクラス名をAppにします。
                 html += "</nav>"; // 並び替え切り替えを終了します。
 
                 html += "<nav class='filters'>"; // カテゴリ絞り込みを開始します。
-                html += "<a class='" + (categoryFilter.isEmpty() ? "active" : "") + "' href='/?" + sortQuery + "'>すべてのカテゴリ</a>"; // 現在の並び替えを保って全カテゴリを表示するリンクを追加します。
+                html += "<a class='" + (categoryFilter.isEmpty() ? "active" : "") + "' href='/?" + filterPart + sortQuery + "'>すべてのカテゴリ</a>"; // 現在の完了フィルターと並び替えを保って全カテゴリを表示します。
                 List<String> categories = new ArrayList<>(); // 表示するカテゴリ一覧を用意します。
                 for (Todo todo : allTodos) { // 全Todoからカテゴリを確認します。
                     String category = todo.getCategory(); // Todoのカテゴリを取り出します。
@@ -396,7 +396,7 @@ public class App { // このプログラムのクラス名をAppにします。
                     } // カテゴリの重複確認を終えます。
                 } // カテゴリ一覧の作成を終えます。
                 for (String category : categories) { // カテゴリごとにリンクを作ります。
-                    html += "<a class='" + (categoryFilter.equals(category) ? "active" : "") + "' href='/search?category=" + URLEncoder.encode(category, StandardCharsets.UTF_8) + "&" + sortQuery + "'>" + escapeHtml(category) + "</a>"; // カテゴリ絞り込み後も現在の並び替えを保ちます。
+                    html += "<a class='" + (categoryFilter.equals(category) ? "active" : "") + "' href='/search?category=" + URLEncoder.encode(category, StandardCharsets.UTF_8) + "&" + filterPart + sortQuery + "'>" + escapeHtml(category) + "</a>"; // カテゴリ絞り込み後も完了フィルターと並び替えを保ちます。
                 } // カテゴリリンクの作成を終えます。
                 html += "</nav>"; // カテゴリ絞り込みを終了します。
 
