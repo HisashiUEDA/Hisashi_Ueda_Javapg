@@ -234,6 +234,7 @@ public class App { // このプログラムのクラス名をAppにします。
                 String query = exchange.getRequestURI().getQuery(); // ★追加
                 int id = -1; // 対象TodoのIDを初期化します。
                 List<String> returnParameters = new ArrayList<>(); // 戻り先に引き継ぐ絞り込み条件を用意します。
+                boolean returnToSearch = false;
                 if (query != null) { // クエリがあるか確認します。
                     for (String parameter : query.split("&")) { // クエリ項目を分割します。
                         int separator = parameter.indexOf('=');
@@ -254,6 +255,9 @@ public class App { // このプログラムのクラス名をAppにします。
                             returnParameters.add("sort=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
                         } else if (name.equals("category")) {
                             returnParameters.add("category=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+                        } else if (name.equals("q") && !value.isEmpty()) {
+                            returnParameters.add("q=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+                            returnToSearch = true;
                         }
                     }
                 }
@@ -264,7 +268,7 @@ public class App { // このプログラムのクラス名をAppにします。
                         throw new IOException(e);
                     }
                 }
-                String returnUrl = returnParameters.isEmpty() ? "/" : "/?" + String.join("&", returnParameters);
+                String returnUrl = returnParameters.isEmpty() ? "/" : (returnToSearch ? "/search?" : "/?") + String.join("&", returnParameters);
                 exchange.getResponseHeaders().set("Location", returnUrl); // 現在の絞り込み・並び替え条件を保って戻ります。
                 exchange.sendResponseHeaders(303, -1); // ★追加
                 exchange.close(); // ★追加
@@ -337,7 +341,7 @@ public class App { // このプログラムのクラス名をAppにします。
                 return; // /editの処理をここで終えます。
             } else if (path.equals("/") || path.equals("/search")) { // トップページまたは検索URLにフォームとTodo一覧を表示します。
                 String sort = getSortFromQuery(exchange.getRequestURI().getQuery()); // 現在選択されている並び替えを読み取ります。
-                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo'],input[name='title'],input[name='category']{flex:1;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}input[type='date']{box-sizing:border-box;padding:9px 10px;border:1px solid #ccc;border-radius:6px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}.filters{display:flex;gap:8px;margin-bottom:16px}.filters a{padding:6px 10px;border-radius:6px;background:#fff;border:1px solid #d1d5db;color:#374151;text-decoration:none}.filters a.active{background:#2563eb;border-color:#2563eb;color:#fff}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input type='hidden' name='sort' value='" + sort + "'><input name='todo' placeholder='Todoを入力'><input type='date' name='deadline'><input name='category' placeholder='カテゴリ'><button>追加</button></form><form method='get' action='/search'><input name='q' value=''> <button>検索</button></form>"; // 追加フォームに締め切り日とカテゴリを加えます。
+                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo'],input[name='title'],input[name='category']{flex:1;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}input[type='date']{box-sizing:border-box;padding:9px 10px;border:1px solid #ccc;border-radius:6px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}.filters{display:flex;gap:8px;margin-bottom:16px}.filters a{padding:6px 10px;border-radius:6px;background:#fff;border:1px solid #d1d5db;color:#374151;text-decoration:none}.filters a.active{background:#2563eb;border-color:#2563eb;color:#fff}.search-reset{display:inline-block;margin:-8px 0 16px;padding:6px 10px;border-radius:6px;background:#fff;border:1px solid #d1d5db;color:#374151;text-decoration:none;}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input type='hidden' name='sort' value='" + sort + "'><input name='todo' placeholder='Todoを入力'><input type='date' name='deadline'><input name='category' placeholder='カテゴリ'><button>追加</button></form>"; // 追加フォームに締め切り日とカテゴリを加えます。
                 List<Todo> allTodos; // DBから取得した全Todo一覧を入れます。
                 try { // DB検索時のエラーを処理します。
                     allTodos = getTodos(); // SQLiteから全Todo一覧を取得します。
@@ -363,6 +367,17 @@ public class App { // このプログラムのクラス名をAppにします。
                         } // クエリ項目の確認を終えます。
                     } // クエリ項目の処理を終えます。
                 } // クエリの読み取りを終えます。
+
+                html += "<form method='get' action='/search'>";
+                html += filter.equals("all") ? "" : "<input type='hidden' name='filter' value='" + filter + "'>";
+                html += "<input type='hidden' name='sort' value='" + sort + "'>";
+                html += categoryFilter.isEmpty() ? "" : "<input type='hidden' name='category' value='" + escapeHtml(categoryFilter) + "'>";
+                html += "<input name='q' value='" + escapeHtml(keyword) + "'> <button>検索</button></form>";
+                if (!keyword.isEmpty()) {
+                    String resetPath = categoryFilter.isEmpty() ? "/?" : "/search?category=" + URLEncoder.encode(categoryFilter, StandardCharsets.UTF_8) + "&";
+                    String resetFilter = filter.equals("all") ? "" : "filter=" + filter + "&";
+                    html += "<a class='search-reset' href='" + resetPath + resetFilter + "sort=" + sort + "'>検索解除</a>";
+                }
 
                 List<Todo> todos = new ArrayList<>(); // 絞り込み後のTodo一覧を用意します。
                 for (Todo todo : allTodos) { // 全Todoを1件ずつ確認します。
@@ -398,20 +413,24 @@ public class App { // このプログラムのクラス名をAppにします。
                 html += "<nav class='filters'>"; // 絞り込み切り替えを開始します。
                 String filterQuery = filter.equals("todo") ? "filter=todo" : filter.equals("done") ? "filter=done" : ""; // 現在のフィルターをクエリへ変換します。
                 String sortQuery = sort.equals("name") ? "sort=name" : sort.equals("deadline") ? "sort=deadline" : "sort=new"; // 現在の並び替えをクエリへ変換します。
-                html += "<a class='" + (filter.equals("todo") ? "active" : "") + "' href='/?filter=todo&" + sortQuery + "'>未完了だけ</a>"; // 未完了フィルターへのリンクを追加します。
-                html += "<a class='" + (filter.equals("done") ? "active" : "") + "' href='/?filter=done&" + sortQuery + "'>完了だけ</a>"; // 完了フィルターへのリンクを追加します。
-                html += "<a class='" + (filter.equals("all") ? "active" : "") + "' href='/?" + sortQuery + "'>全部</a>"; // 全部フィルターへのリンクを追加します。
+                String listPath = keyword.isEmpty() ? "/" : "/search";
+                String keywordPart = keyword.isEmpty() ? "" : "q=" + URLEncoder.encode(keyword, StandardCharsets.UTF_8) + "&";
+                String categoryPart = categoryFilter.isEmpty() ? "" : "category=" + URLEncoder.encode(categoryFilter, StandardCharsets.UTF_8) + "&";
+                String contextQuery = keywordPart + categoryPart;
+                html += "<a class='" + (filter.equals("todo") ? "active" : "") + "' href='" + listPath + "?" + contextQuery + "filter=todo&" + sortQuery + "'>未完了だけ</a>"; // 検索語、カテゴリ、並び順を保って未完了だけに絞ります。
+                html += "<a class='" + (filter.equals("done") ? "active" : "") + "' href='" + listPath + "?" + contextQuery + "filter=done&" + sortQuery + "'>完了だけ</a>"; // 検索語、カテゴリ、並び順を保って完了だけに絞ります。
+                html += "<a class='" + (filter.equals("all") ? "active" : "") + "' href='" + listPath + "?" + contextQuery + sortQuery + "'>全部</a>"; // 検索語、カテゴリ、並び順を保って全件を表示します。
                 html += "</nav>"; // 絞り込み切り替えを終了します。
 
                 html += "<nav class='filters'>"; // 並び替え切り替えを開始します。
                 String filterPart = filterQuery.isEmpty() ? "" : filterQuery + "&"; // フィルター条件を並び替えURLへ組み立てます。
-                html += "<a class='" + (sort.equals("new") ? "active" : "") + "' href='/?" + filterPart + "sort=new'>新しい順</a>"; // 新しい順へのリンクを追加します。
-                html += "<a class='" + (sort.equals("name") ? "active" : "") + "' href='/?" + filterPart + "sort=name'>名前順</a>"; // 名前順へのリンクを追加します。
-                html += "<a class='" + (sort.equals("deadline") ? "active" : "") + "' href='/?" + filterPart + "sort=deadline'>締切が早い順</a>"; // 締め切り日が早い順へのリンクを追加します。
+                html += "<a class='" + (sort.equals("new") ? "active" : "") + "' href='" + listPath + "?" + contextQuery + filterPart + "sort=new'>新しい順</a>"; // 新しい順へのリンクを追加します。
+                html += "<a class='" + (sort.equals("name") ? "active" : "") + "' href='" + listPath + "?" + contextQuery + filterPart + "sort=name'>名前順</a>"; // 名前順へのリンクを追加します。
+                html += "<a class='" + (sort.equals("deadline") ? "active" : "") + "' href='" + listPath + "?" + contextQuery + filterPart + "sort=deadline'>締切が早い順</a>"; // 締め切り日が早い順へのリンクを追加します。
                 html += "</nav>"; // 並び替え切り替えを終了します。
 
                 html += "<nav class='filters'>"; // カテゴリ絞り込みを開始します。
-                html += "<a class='" + (categoryFilter.isEmpty() ? "active" : "") + "' href='/?" + filterPart + sortQuery + "'>すべてのカテゴリ</a>"; // 現在の完了フィルターと並び替えを保って全カテゴリを表示します。
+                html += "<a class='" + (categoryFilter.isEmpty() ? "active" : "") + "' href='" + listPath + "?" + keywordPart + filterPart + sortQuery + "'>すべてのカテゴリ</a>"; // 検索語、完了フィルター、並び順を保って全カテゴリを表示します。
                 List<String> categories = new ArrayList<>(); // 表示するカテゴリ一覧を用意します。
                 for (Todo todo : allTodos) { // 全Todoからカテゴリを確認します。
                     String category = todo.getCategory(); // Todoのカテゴリを取り出します。
@@ -420,7 +439,7 @@ public class App { // このプログラムのクラス名をAppにします。
                     } // カテゴリの重複確認を終えます。
                 } // カテゴリ一覧の作成を終えます。
                 for (String category : categories) { // カテゴリごとにリンクを作ります。
-                    html += "<a class='" + (categoryFilter.equals(category) ? "active" : "") + "' href='/search?category=" + URLEncoder.encode(category, StandardCharsets.UTF_8) + "&" + filterPart + sortQuery + "'>" + escapeHtml(category) + "</a>"; // カテゴリ絞り込み後も完了フィルターと並び替えを保ちます。
+                    html += "<a class='" + (categoryFilter.equals(category) ? "active" : "") + "' href='/search?" + keywordPart + filterPart + sortQuery + "&category=" + URLEncoder.encode(category, StandardCharsets.UTF_8) + "'>" + escapeHtml(category) + "</a>"; // 検索語、完了フィルター、並び順を保ちます。
                 } // カテゴリリンクの作成を終えます。
                 html += "</nav>"; // カテゴリ絞り込みを終了します。
 
@@ -438,7 +457,7 @@ public class App { // このプログラムのクラス名をAppにします。
                         html += "<input name='category' value='" + escapeHtml(todo.getCategory()) + "' placeholder='カテゴリ'>"; // カテゴリを編集する欄を表示します。
                         html += "<button type='submit'>編集</button>"; // タイトル、締め切り日、カテゴリを更新するボタンを表示します。
                         html += "</form>"; // 編集フォームを閉じます。
-                        String doneQuery = "id=" + todo.getId() + "&" + filterPart + sortQuery + (categoryFilter.isEmpty() ? "" : "&category=" + URLEncoder.encode(categoryFilter, StandardCharsets.UTF_8)); // 完了状態を切り替えた後も一覧条件を維持します。
+                        String doneQuery = "id=" + todo.getId() + "&" + filterPart + sortQuery + (categoryFilter.isEmpty() ? "" : "&category=" + URLEncoder.encode(categoryFilter, StandardCharsets.UTF_8)) + (keyword.isEmpty() ? "" : "&q=" + URLEncoder.encode(keyword, StandardCharsets.UTF_8)); // 完了状態を切り替えた後も検索条件を維持します。
                         html += (todo.isDone() ? " ✔" : "") + " <a href='/done?" + doneQuery + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // 完了・削除リンクを表示してliを閉じます。
                     } // TodoをHTMLに追加する処理を終えます。
                     html += "</ul>"; // HTMLの一覧を閉じます。
