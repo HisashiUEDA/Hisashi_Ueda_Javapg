@@ -156,6 +156,20 @@ public class App { // このプログラムのクラス名をAppにします。
         return value.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;"); // HTMLで意味を持つ文字を変換します。
     } // HTMLエスケープメソッドを終えます。
 
+    static String getSortFromQuery(String query) { // URLクエリから有効な並び替え条件を取得します。
+        if (query != null) { // クエリがあるか確認します。
+            for (String parameter : query.split("&")) { // クエリ項目を順に確認します。
+                if (parameter.equals("sort=name")) { // 名前順か確認します。
+                    return "name"; // 名前順を返します。
+                }
+                if (parameter.equals("sort=deadline")) { // 締め切り順か確認します。
+                    return "deadline"; // 締め切り順を返します。
+                }
+            }
+        }
+        return "new"; // 未指定または無効な場合は新しい順を返します。
+    } // 並び替え条件の取得を終えます。
+
     public static void main(String[] args) throws Exception { // main（実行開始地点）で例外を呼び出し元に渡せるようにします。
         initializeDatabase(); // 起動時にSQLiteへ接続し、DBを準備します。
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0); // 8080番ポートでWebサーバーを用意します。
@@ -186,6 +200,7 @@ public class App { // このプログラムのクラス名をAppにします。
                 String title = ""; // Todoのタイトルを初期化します。
                 String deadline = ""; // 締め切り日を初期化します。
                 String category = ""; // Todoのカテゴリを初期化します。
+                String sort = "new"; // 戻り先の並び替え条件を初期化します。
                 for (String item : body.split("&")) { // フォーム項目を分割します。
                     int separator = item.indexOf('='); // 項目名と値の区切りを探します。
                     if (separator < 0) { // 区切りが無ければ次へ進みます。
@@ -199,6 +214,8 @@ public class App { // このプログラムのクラス名をAppにします。
                         deadline = value; // 締め切り日を設定します。
                     } else if (name.equals("category")) { // カテゴリ項目か確認します。
                         category = value; // カテゴリを設定します。
+                    } else if (name.equals("sort")) { // 並び替え条件か確認します。
+                        sort = value.equals("name") || value.equals("deadline") ? value : "new"; // 有効な並び替え条件だけを受け取ります。
                     } // フォーム項目の判定を終えます。
                 } // フォーム項目の処理を終えます。
                 if (!title.isEmpty()) { // 入力が空でないときだけ保存します。
@@ -208,7 +225,7 @@ public class App { // このプログラムのクラス名をAppにします。
                         throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
                     } // DB登録処理を終えます。
                 } // 空でない入力を追加する処理はここまでです。
-                exchange.getResponseHeaders().set("Location", "/"); // 戻り先をトップページに指定します。
+                exchange.getResponseHeaders().set("Location", "/?sort=" + sort); // 選択中の並び替えを保ってトップページへ戻します。
                 exchange.sendResponseHeaders(303, -1); // トップページへ戻る応答を送ります。
                 exchange.close(); // この要求への応答を閉じます。
                 return; // /addの処理をここで終えます。
@@ -258,6 +275,7 @@ public class App { // このプログラムのクラス名をAppにします。
                 String title = ""; // 新しいタイトルを初期化します。
                 String deadline = ""; // 新しい締め切り日を初期化します。
                 String category = ""; // 新しいカテゴリを初期化します。
+                String sort = "new"; // 戻り先の並び替え条件を初期化します。
                 for (String item : body.split("&")) { // フォーム項目を分割して確認します。
                     int separator = item.indexOf('='); // 項目名と値の区切り位置を探します。
                     if (separator < 0) { // 区切りが無ければ処理しません。
@@ -277,6 +295,8 @@ public class App { // このプログラムのクラス名をAppにします。
                         deadline = value; // 新しい締め切り日を設定します。
                     } else if (name.equals("category")) { // カテゴリ項目か確認します。
                         category = value; // 新しいカテゴリを設定します。
+                    } else if (name.equals("sort")) { // 並び替え条件か確認します。
+                        sort = value.equals("name") || value.equals("deadline") ? value : "new"; // 有効な並び替え条件だけを受け取ります。
                     } // フォーム項目の判定を終えます。
                 } // フォーム項目の処理を終えます。
                 if (id >= 0 && !title.isEmpty()) { // 有効なIDとタイトルか確認します。
@@ -286,12 +306,13 @@ public class App { // このプログラムのクラス名をAppにします。
                         throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
                     } // DB更新処理を終えます。
                 } // 編集処理を終えます。
-                exchange.getResponseHeaders().set("Location", "/"); // 戻り先をトップページに指定します。
+                exchange.getResponseHeaders().set("Location", "/?sort=" + sort); // 選択中の並び替えを保ってトップページへ戻します。
                 exchange.sendResponseHeaders(303, -1); // トップページへ戻る応答を送ります。
                 exchange.close(); // この要求への応答を閉じます。
                 return; // /editの処理をここで終えます。
             } else if (path.equals("/") || path.equals("/search")) { // トップページまたは検索URLにフォームとTodo一覧を表示します。
-                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo'],input[name='title'],input[name='category']{flex:1;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}input[type='date']{box-sizing:border-box;padding:9px 10px;border:1px solid #ccc;border-radius:6px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}.filters{display:flex;gap:8px;margin-bottom:16px}.filters a{padding:6px 10px;border-radius:6px;background:#fff;border:1px solid #d1d5db;color:#374151;text-decoration:none}.filters a.active{background:#2563eb;border-color:#2563eb;color:#fff}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo' placeholder='Todoを入力'><input type='date' name='deadline'><input name='category' placeholder='カテゴリ'><button>追加</button></form><form method='get' action='/search'><input name='q' value=''> <button>検索</button></form>"; // 追加フォームに締め切り日とカテゴリを加えます。
+                String sort = getSortFromQuery(exchange.getRequestURI().getQuery()); // 現在選択されている並び替えを読み取ります。
+                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo'],input[name='title'],input[name='category']{flex:1;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}input[type='date']{box-sizing:border-box;padding:9px 10px;border:1px solid #ccc;border-radius:6px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}.filters{display:flex;gap:8px;margin-bottom:16px}.filters a{padding:6px 10px;border-radius:6px;background:#fff;border:1px solid #d1d5db;color:#374151;text-decoration:none}.filters a.active{background:#2563eb;border-color:#2563eb;color:#fff}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input type='hidden' name='sort' value='" + sort + "'><input name='todo' placeholder='Todoを入力'><input type='date' name='deadline'><input name='category' placeholder='カテゴリ'><button>追加</button></form><form method='get' action='/search'><input name='q' value=''> <button>検索</button></form>"; // 追加フォームに締め切り日とカテゴリを加えます。
                 List<Todo> allTodos; // DBから取得した全Todo一覧を入れます。
                 try { // DB検索時のエラーを処理します。
                     allTodos = getTodos(); // SQLiteから全Todo一覧を取得します。
@@ -300,7 +321,6 @@ public class App { // このプログラムのクラス名をAppにします。
                 } // DB検索処理を終えます。
 
                 String filter = "all"; // 表示するTodoの絞り込み条件を用意します。
-                String sort = "new"; // 並び替え条件を新しい順で初期化します。
                 String keyword = ""; // 検索キーワードを初期化します。
                 String categoryFilter = ""; // カテゴリ絞り込み条件を初期化します。
                 String query = exchange.getRequestURI().getQuery(); // URLのクエリ文字列を取り出します。
@@ -311,12 +331,6 @@ public class App { // このプログラムのクラス名をAppにします。
                             filter = "todo"; // 未完了だけ表示する条件にします。
                         } else if (parameter.equals("filter=done")) { // 完了だけか確認します。
                             filter = "done"; // 完了だけ表示する条件にします。
-                        } else if (parameter.equals("sort=name")) { // 名前順か確認します。
-                            sort = "name"; // 名前順に並び替える条件にします。
-                        } else if (parameter.equals("sort=deadline")) { // 締め切り日順か確認します。
-                            sort = "deadline"; // 締め切りが早い順に並び替える条件にします。
-                        } else if (parameter.equals("sort=new")) { // 新しい順か確認します。
-                            sort = "new"; // 新しい順に並び替える条件にします。
                         } else if (parameter.startsWith("q=")) { // 検索キーワードか確認します。
                             keyword = URLDecoder.decode(parameter.substring(2), StandardCharsets.UTF_8); // q=の後をUTF-8でデコードします。
                         } else if (parameter.startsWith("category=")) { // カテゴリ絞り込みか確認します。
@@ -393,6 +407,7 @@ public class App { // このプログラムのクラス名をAppにします。
                         html += "<li>"; // Todo項目のliタグを開始します。
                         html += "<form method='post' action='/edit' style='display:flex;flex:1 1 420px;flex-wrap:wrap;gap:8px;min-width:0;margin-bottom:0;'>"; // そのTodo専用の編集フォームを作ります。
                         html += "<input type='hidden' name='id' value='" + todo.getId() + "'>"; // 編集対象のIDをフォームへ設定します。
+                        html += "<input type='hidden' name='sort' value='" + sort + "'>"; // 選択中の並び替え条件をフォームへ設定します。
                         html += "<input name='title' value='" + escapeHtml(todo.getTitle()) + "' style='flex:1 1 140px;min-width:0'>"; // 新しいタイトルを入力する欄を表示します。
                         html += "<input type='date' name='deadline' value='" + escapeHtml(todo.getDeadline()) + "'>"; // 締め切り日を編集する欄を表示します。
                         html += "<input name='category' value='" + escapeHtml(todo.getCategory()) + "' placeholder='カテゴリ'>"; // カテゴリを編集する欄を表示します。
