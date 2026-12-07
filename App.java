@@ -122,8 +122,8 @@ public class App { // このプログラムのクラス名をAppにします。
         } // 登録SQLを閉じます。
     } // Todo登録メソッドを終えます。
 
-    static void completeTodo(int id) throws SQLException { // Todoを完了状態にします。
-        try (PreparedStatement update = connection.prepareStatement("UPDATE todos SET done = 1 WHERE id = ?")) { // 完了更新SQLを準備します。
+    static void completeTodo(int id) throws SQLException { // Todoの完了状態を切り替えます。
+        try (PreparedStatement update = connection.prepareStatement("UPDATE todos SET done = CASE WHEN done = 1 THEN 0 ELSE 1 END WHERE id = ?")) { // 対象Todoの完了状態を反転するSQLを準備します。
             update.setInt(1, id); // 対象のIDを設定します。
             update.executeUpdate(); // DB上の完了状態を更新します。
         } // 更新SQLを閉じます。
