@@ -1,4 +1,5 @@
 {
+    "git.autorefresh": false,
     "java.project.referencedLibraries": [
         "lib/**/*.jar"
     ]
