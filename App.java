@@ -313,6 +313,8 @@ public class App { // このプログラムのクラス名をAppにします。
                             filter = "done"; // 完了だけ表示する条件にします。
                         } else if (parameter.equals("sort=name")) { // 名前順か確認します。
                             sort = "name"; // 名前順に並び替える条件にします。
+                        } else if (parameter.equals("sort=deadline")) { // 締め切り日順か確認します。
+                            sort = "deadline"; // 締め切りが早い順に並び替える条件にします。
                         } else if (parameter.equals("sort=new")) { // 新しい順か確認します。
                             sort = "new"; // 新しい順に並び替える条件にします。
                         } else if (parameter.startsWith("q=")) { // 検索キーワードか確認します。
@@ -337,15 +339,28 @@ public class App { // このプログラムのクラス名をAppにします。
 
                 if (sort.equals("name")) { // 名前順ソートか確認します。
                     todos.sort((a, b) -> a.getTitle().compareToIgnoreCase(b.getTitle())); // タイトルのアルファベット順でソートします。
+                } else if (sort.equals("deadline")) { // 締め切り日順ソートか確認します。
+                    todos.sort((a, b) -> {
+                        String firstDeadline = a.getDeadline();
+                        String secondDeadline = b.getDeadline();
+                        if (firstDeadline.isEmpty()) {
+                            return secondDeadline.isEmpty() ? Integer.compare(a.getId(), b.getId()) : 1;
+                        }
+                        if (secondDeadline.isEmpty()) {
+                            return -1;
+                        }
+                        int deadlineOrder = firstDeadline.compareTo(secondDeadline);
+                        return deadlineOrder != 0 ? deadlineOrder : Integer.compare(a.getId(), b.getId());
+                    }); // 締め切り日が早い順にし、未設定は最後に並べます。
                 } else { // 新しい順ソートの場合はこちらです。
                     todos.sort((a, b) -> b.getId() - a.getId()); // IDの降順でソートします。
                 } // ソート処理を終えます。
 
                 html += "<nav class='filters'>"; // 絞り込み切り替えを開始します。
                 String filterQuery = filter.equals("todo") ? "filter=todo" : filter.equals("done") ? "filter=done" : ""; // 現在のフィルターをクエリへ変換します。
-                String sortQuery = sort.equals("name") ? "sort=name" : "sort=new"; // 現在の並び替えをクエリへ変換します。
-                html += "<a class='" + (filter.equals("todo") ? "active" : "") + "' href='/?"+ (sort.equals("name") ? "filter=todo&sort=name" : "filter=todo&sort=new") + "'>未完了だけ</a>"; // 未完了フィルターへのリンクを追加します。
-                html += "<a class='" + (filter.equals("done") ? "active" : "") + "' href='/?"+ (sort.equals("name") ? "filter=done&sort=name" : "filter=done&sort=new") + "'>完了だけ</a>"; // 完了フィルターへのリンクを追加します。
+                String sortQuery = sort.equals("name") ? "sort=name" : sort.equals("deadline") ? "sort=deadline" : "sort=new"; // 現在の並び替えをクエリへ変換します。
+                html += "<a class='" + (filter.equals("todo") ? "active" : "") + "' href='/?filter=todo&" + sortQuery + "'>未完了だけ</a>"; // 未完了フィルターへのリンクを追加します。
+                html += "<a class='" + (filter.equals("done") ? "active" : "") + "' href='/?filter=done&" + sortQuery + "'>完了だけ</a>"; // 完了フィルターへのリンクを追加します。
                 html += "<a class='" + (filter.equals("all") ? "active" : "") + "' href='/?" + sortQuery + "'>全部</a>"; // 全部フィルターへのリンクを追加します。
                 html += "</nav>"; // 絞り込み切り替えを終了します。
 
@@ -353,6 +368,7 @@ public class App { // このプログラムのクラス名をAppにします。
                 String filterPart = filterQuery.isEmpty() ? "" : filterQuery + "&"; // フィルター条件を並び替えURLへ組み立てます。
                 html += "<a class='" + (sort.equals("new") ? "active" : "") + "' href='/?" + filterPart + "sort=new'>新しい順</a>"; // 新しい順へのリンクを追加します。
                 html += "<a class='" + (sort.equals("name") ? "active" : "") + "' href='/?" + filterPart + "sort=name'>名前順</a>"; // 名前順へのリンクを追加します。
+                html += "<a class='" + (sort.equals("deadline") ? "active" : "") + "' href='/?" + filterPart + "sort=deadline'>締切が早い順</a>"; // 締め切り日が早い順へのリンクを追加します。
                 html += "</nav>"; // 並び替え切り替えを終了します。
 
                 html += "<nav class='filters'>"; // カテゴリ絞り込みを開始します。
