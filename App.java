@@ -289,12 +289,34 @@ public class App { // このプログラムのクラス名をAppにします。
                 exchange.close(); // ★追加
                 return; // ★追加
             } else if (path.equals("/delete-completed") && method.equals("POST")) { // 完了済みTodoの一括削除を受け取ります。
+                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                List<String> returnParameters = new ArrayList<>();
+                boolean returnToSearch = false;
+                for (String item : body.split("&")) {
+                    int separator = item.indexOf('=');
+                    if (separator < 0) {
+                        continue;
+                    }
+                    String name = URLDecoder.decode(item.substring(0, separator), StandardCharsets.UTF_8);
+                    String value = URLDecoder.decode(item.substring(separator + 1), StandardCharsets.UTF_8);
+                    if (name.equals("filter") && (value.equals("todo") || value.equals("done"))) {
+                        returnParameters.add("filter=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+                    } else if (name.equals("sort") && (value.equals("new") || value.equals("name") || value.equals("deadline"))) {
+                        returnParameters.add("sort=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+                    } else if (name.equals("category") && !value.isEmpty()) {
+                        returnParameters.add("category=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+                    } else if (name.equals("q") && !value.isEmpty()) {
+                        returnParameters.add("q=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+                        returnToSearch = true;
+                    }
+                }
                 try { // DB削除時のエラーを処理します。
                     deleteCompletedTodos(); // doneが1のTodoをすべて削除します。
                 } catch (SQLException e) { // DB削除に失敗した場合を処理します。
                     throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
                 } // DB削除処理を終えます。
-                exchange.getResponseHeaders().set("Location", "/"); // 戻り先をトップページに指定します。
+                String returnUrl = returnParameters.isEmpty() ? "/" : (returnToSearch ? "/search?" : "/?") + String.join("&", returnParameters);
+                exchange.getResponseHeaders().set("Location", returnUrl); // 現在の検索・絞り込み・並び替えを維持します。
                 exchange.sendResponseHeaders(303, -1); // トップページへ戻る応答を送ります。
                 exchange.close(); // この要求への応答を閉じます。
                 return; // 一括削除処理をここで終えます。
@@ -471,7 +493,12 @@ public class App { // このプログラムのクラス名をAppにします。
                     } // 完了済みかどうかの確認を終えます。
                 } // Todo一覧の件数確認を終えます。
                 html += "<p>" + todos.size() + "件中" + completedCount + "件　完了</p>"; // 件数と完了件数を表示します。
-                html += "<form method='post' action='/delete-completed' onsubmit='return confirm(\"完了済みのTodoをすべて削除しますか？\")'><button type='submit' style='background:#dc2626'>完了済みを一括削除</button></form>"; // 確認後に完了済みTodoを一括削除するボタンを追加します。
+                html += "<form method='post' action='/delete-completed' onsubmit='return confirm(\"完了済みのTodoをすべて削除しますか？\")'>";
+                html += filter.equals("all") ? "" : "<input type='hidden' name='filter' value='" + filter + "'>";
+                html += "<input type='hidden' name='sort' value='" + sort + "'>";
+                html += categoryFilter.isEmpty() ? "" : "<input type='hidden' name='category' value='" + escapeHtml(categoryFilter) + "'>";
+                html += keyword.isEmpty() ? "" : "<input type='hidden' name='q' value='" + escapeHtml(keyword) + "'>";
+                html += "<button type='submit' style='background:#dc2626'>完了済みを一括削除</button></form>"; // 条件を維持して完了済みTodoを一括削除するボタンを追加します。
                 html += "</body></html>"; // ★追加
                 message = html; // 組み立てたHTMLを返す内容にします。
                 exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8"); // トップページをUTF-8のHTMLとして指定します。
