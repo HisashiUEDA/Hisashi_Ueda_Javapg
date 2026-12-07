@@ -232,16 +232,40 @@ public class App { // このプログラムのクラス名をAppにします。
                 return; // /addの処理をここで終えます。
             } else if (path.equals("/done") && method.equals("GET")) { // ★追加
                 String query = exchange.getRequestURI().getQuery(); // ★追加
-                if (query != null && query.startsWith("id=") && query.length() > 3) { // ★追加
-                    try { // ★追加
-                        int id = Integer.parseInt(query.substring(3)); // ★追加
-                        completeTodo(id); // 指定TodoをSQLite上で完了状態にします。
-                    } catch (NumberFormatException e) { // ★追加
-                    } catch (SQLException e) { // DB更新に失敗した場合を処理します。
-                        throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
-                    } // ★追加
-                } // ★追加
-                exchange.getResponseHeaders().set("Location", "/"); // ★追加
+                int id = -1; // 対象TodoのIDを初期化します。
+                List<String> returnParameters = new ArrayList<>(); // 戻り先に引き継ぐ絞り込み条件を用意します。
+                if (query != null) { // クエリがあるか確認します。
+                    for (String parameter : query.split("&")) { // クエリ項目を分割します。
+                        int separator = parameter.indexOf('=');
+                        if (separator < 0) {
+                            continue;
+                        }
+                        String name = URLDecoder.decode(parameter.substring(0, separator), StandardCharsets.UTF_8);
+                        String value = URLDecoder.decode(parameter.substring(separator + 1), StandardCharsets.UTF_8);
+                        if (name.equals("id")) {
+                            try {
+                                id = Integer.parseInt(value);
+                            } catch (NumberFormatException e) {
+                                id = -1;
+                            }
+                        } else if (name.equals("filter") && (value.equals("todo") || value.equals("done"))) {
+                            returnParameters.add("filter=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+                        } else if (name.equals("sort") && (value.equals("new") || value.equals("name") || value.equals("deadline"))) {
+                            returnParameters.add("sort=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+                        } else if (name.equals("category")) {
+                            returnParameters.add("category=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+                        }
+                    }
+                }
+                if (id >= 0) {
+                    try {
+                        completeTodo(id);
+                    } catch (SQLException e) {
+                        throw new IOException(e);
+                    }
+                }
+                String returnUrl = returnParameters.isEmpty() ? "/" : "/?" + String.join("&", returnParameters);
+                exchange.getResponseHeaders().set("Location", returnUrl); // 現在の絞り込み・並び替え条件を保って戻ります。
                 exchange.sendResponseHeaders(303, -1); // ★追加
                 exchange.close(); // ★追加
                 return; // ★追加
@@ -414,7 +438,8 @@ public class App { // このプログラムのクラス名をAppにします。
                         html += "<input name='category' value='" + escapeHtml(todo.getCategory()) + "' placeholder='カテゴリ'>"; // カテゴリを編集する欄を表示します。
                         html += "<button type='submit'>編集</button>"; // タイトル、締め切り日、カテゴリを更新するボタンを表示します。
                         html += "</form>"; // 編集フォームを閉じます。
-                        html += (todo.isDone() ? " ✔" : "") + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // 完了・削除リンクを表示してliを閉じます。
+                        String doneQuery = "id=" + todo.getId() + "&" + filterPart + sortQuery + (categoryFilter.isEmpty() ? "" : "&category=" + URLEncoder.encode(categoryFilter, StandardCharsets.UTF_8)); // 完了状態を切り替えた後も一覧条件を維持します。
+                        html += (todo.isDone() ? " ✔" : "") + " <a href='/done?" + doneQuery + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // 完了・削除リンクを表示してliを閉じます。
                     } // TodoをHTMLに追加する処理を終えます。
                     html += "</ul>"; // HTMLの一覧を閉じます。
                 } // ★追加
