@@ -142,10 +142,12 @@ public class App { // このプログラムのクラス名をAppにします。
         } // 削除SQLを閉じます。
     } // 完了済みTodo削除メソッドを終えます。
 
-    static void editTodo(int id, String title) throws SQLException { // 指定したTodoのタイトルを更新します。
-        try (PreparedStatement update = connection.prepareStatement("UPDATE todos SET title = ? WHERE id = ?")) { // タイトル更新SQLを準備します。
+    static void editTodo(int id, String title, String deadline, String category) throws SQLException { // 指定したTodoの内容、締め切り日、カテゴリを更新します。
+        try (PreparedStatement update = connection.prepareStatement("UPDATE todos SET title = ?, deadline = ?, category = ? WHERE id = ?")) { // Todoの編集SQLを準備します。
             update.setString(1, title); // 新しいタイトルを設定します。
-            update.setInt(2, id); // 対象のIDを設定します。
+            update.setString(2, deadline); // 新しい締め切り日を設定します。
+            update.setString(3, category); // 新しいカテゴリを設定します。
+            update.setInt(4, id); // 対象のIDを設定します。
             update.executeUpdate(); // TodoのタイトルをDBで更新します。
         } // 更新SQLを閉じます。
     } // Todoタイトル更新メソッドを終えます。
@@ -254,6 +256,8 @@ public class App { // このプログラムのクラス名をAppにします。
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8); // フォーム送信内容をUTF-8で読み取ります。
                 int id = -1; // 編集対象のIDを初期化します。
                 String title = ""; // 新しいタイトルを初期化します。
+                String deadline = ""; // 新しい締め切り日を初期化します。
+                String category = ""; // 新しいカテゴリを初期化します。
                 for (String item : body.split("&")) { // フォーム項目を分割して確認します。
                     int separator = item.indexOf('='); // 項目名と値の区切り位置を探します。
                     if (separator < 0) { // 区切りが無ければ処理しません。
@@ -269,11 +273,15 @@ public class App { // このプログラムのクラス名をAppにします。
                         } // ID変換を終えます。
                     } else if (name.equals("title")) { // タイトル項目か確認します。
                         title = value; // 新しいタイトルを設定します。
+                    } else if (name.equals("deadline")) { // 締め切り日項目か確認します。
+                        deadline = value; // 新しい締め切り日を設定します。
+                    } else if (name.equals("category")) { // カテゴリ項目か確認します。
+                        category = value; // 新しいカテゴリを設定します。
                     } // フォーム項目の判定を終えます。
                 } // フォーム項目の処理を終えます。
                 if (id >= 0 && !title.isEmpty()) { // 有効なIDとタイトルか確認します。
                     try { // DB更新時のエラーを処理します。
-                        editTodo(id, title); // 指定Todoのタイトルを更新します。
+                        editTodo(id, title, deadline, category); // 指定Todoの内容、締め切り日、カテゴリを更新します。
                     } catch (SQLException e) { // DB更新に失敗した場合を処理します。
                         throw new IOException(e); // HTTPサーバーが扱える入出力例外に変換します。
                     } // DB更新処理を終えます。
@@ -283,7 +291,7 @@ public class App { // このプログラムのクラス名をAppにします。
                 exchange.close(); // この要求への応答を閉じます。
                 return; // /editの処理をここで終えます。
             } else if (path.equals("/") || path.equals("/search")) { // トップページまたは検索URLにフォームとTodo一覧を表示します。
-                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo'],input[name='title'],input[name='category']{flex:1;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}input[type='date']{padding:9px 10px;border:1px solid #ccc;border-radius:6px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}.filters{display:flex;gap:8px;margin-bottom:16px}.filters a{padding:6px 10px;border-radius:6px;background:#fff;border:1px solid #d1d5db;color:#374151;text-decoration:none}.filters a.active{background:#2563eb;border-color:#2563eb;color:#fff}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo' placeholder='Todoを入力'><input type='date' name='deadline'><input name='category' placeholder='カテゴリ'><button>追加</button></form><form method='get' action='/search'><input name='q' value=''> <button>検索</button></form>"; // 追加フォームに締め切り日とカテゴリを加えます。
+                String html = "<!DOCTYPE html><html><head><meta charset='UTF-8'><title>MyTodo</title><style>body{max-width:640px;margin:24px auto;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f7f8fa;color:#222;}h1{margin-bottom:16px;}form{display:flex;gap:8px;margin-bottom:16px;}input[name='todo'],input[name='title'],input[name='category']{flex:1;min-width:0;box-sizing:border-box;padding:10px 12px;border:1px solid #ccc;border-radius:6px;font-size:16px;}input[type='date']{box-sizing:border-box;padding:9px 10px;border:1px solid #ccc;border-radius:6px;}button{padding:10px 16px;border:0;border-radius:6px;background:#2563eb;color:#fff;font-weight:bold;cursor:pointer;}button:hover{background:#1d4ed8;}.filters{display:flex;gap:8px;margin-bottom:16px}.filters a{padding:6px 10px;border-radius:6px;background:#fff;border:1px solid #d1d5db;color:#374151;text-decoration:none}.filters a.active{background:#2563eb;border-color:#2563eb;color:#fff}ul{list-style:none;padding:0;margin:16px 0;}li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04);}li a{margin-left:auto;padding:6px 8px;border-radius:5px;background:#e8efff;color:#1d4ed8;text-decoration:none;}li a+a{margin-left:4px;background:#fee2e2;color:#b91c1c;}p{color:#555;}</style></head><body><h1>MyTodo</h1><form method='post' action='/add'><input name='todo' placeholder='Todoを入力'><input type='date' name='deadline'><input name='category' placeholder='カテゴリ'><button>追加</button></form><form method='get' action='/search'><input name='q' value=''> <button>検索</button></form>"; // 追加フォームに締め切り日とカテゴリを加えます。
                 List<Todo> allTodos; // DBから取得した全Todo一覧を入れます。
                 try { // DB検索時のエラーを処理します。
                     allTodos = getTodos(); // SQLiteから全Todo一覧を取得します。
@@ -367,14 +375,12 @@ public class App { // このプログラムのクラス名をAppにします。
                     html += "<ul>"; // ★追加
                     for (Todo todo : todos) { // 保存したTodoを1件ずつ取り出します。★変更
                         html += "<li>"; // Todo項目のliタグを開始します。
-                        html += "<form method='post' action='/edit' style='display:flex;flex:1;gap:8px;'>"; // そのTodo専用の編集フォームを作ります。
+                        html += "<form method='post' action='/edit' style='display:flex;flex:1 1 420px;flex-wrap:wrap;gap:8px;min-width:0;margin-bottom:0;'>"; // そのTodo専用の編集フォームを作ります。
                         html += "<input type='hidden' name='id' value='" + todo.getId() + "'>"; // 編集対象のIDをフォームへ設定します。
-                        html += "<input name='title' value='" + escapeHtml(todo.getTitle()) + "' style='flex:1'>"; // 新しいタイトルを入力する欄を表示します。
-                        String deadlineText = todo.getDeadline().isEmpty() ? "締め切りなし" : "締め切り: " + todo.getDeadline(); // 一覧に表示する締め切り日文字を作ります。
-                        html += "<span>" + escapeHtml(deadlineText) + "</span>"; // 締め切り日を一覧へ表示します。
-                        String categoryText = todo.getCategory().isEmpty() ? "カテゴリなし" : "カテゴリ: " + todo.getCategory(); // 一覧に表示するカテゴリ文字を作ります。
-                        html += "<span>" + escapeHtml(categoryText) + "</span>"; // カテゴリを一覧へ表示します。
-                        html += "<button type='submit'>編集</button>"; // タイトル更新ボタンを表示します。
+                        html += "<input name='title' value='" + escapeHtml(todo.getTitle()) + "' style='flex:1 1 140px;min-width:0'>"; // 新しいタイトルを入力する欄を表示します。
+                        html += "<input type='date' name='deadline' value='" + escapeHtml(todo.getDeadline()) + "'>"; // 締め切り日を編集する欄を表示します。
+                        html += "<input name='category' value='" + escapeHtml(todo.getCategory()) + "' placeholder='カテゴリ'>"; // カテゴリを編集する欄を表示します。
+                        html += "<button type='submit'>編集</button>"; // タイトル、締め切り日、カテゴリを更新するボタンを表示します。
                         html += "</form>"; // 編集フォームを閉じます。
                         html += (todo.isDone() ? " ✔" : "") + " <a href='/done?id=" + todo.getId() + "'>完了</a> <a href='/delete?id=" + todo.getId() + "'>削除</a></li>"; // 完了・削除リンクを表示してliを閉じます。
                     } // TodoをHTMLに追加する処理を終えます。
