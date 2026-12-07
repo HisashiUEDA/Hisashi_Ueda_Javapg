@@ -1,6 +1,7 @@
 import com.sun.net.httpserver.HttpServer; // Java標準の簡易Webサーバーを使います。
 import java.io.IOException; // ファイル操作で発生する例外を扱います。
 import java.net.InetSocketAddress; // 待ち受けるポート番号を指定するために使います。
+import java.net.URLEncoder; // URLクエリに入れる文字列を変換するために使います。
 import java.net.URLDecoder; // URLで変換された文字を元に戻すために使います。
 import java.nio.charset.StandardCharsets; // UTF-8で文字を扱うために使います。
 import java.nio.file.Files; // ファイルの読み書きに使います。
@@ -386,7 +387,7 @@ public class App { // このプログラムのクラス名をAppにします。
                 html += "</nav>"; // 並び替え切り替えを終了します。
 
                 html += "<nav class='filters'>"; // カテゴリ絞り込みを開始します。
-                html += "<a class='" + (categoryFilter.isEmpty() ? "active" : "") + "' href='/'>すべてのカテゴリ</a>"; // カテゴリなしの表示リンクを追加します。
+                html += "<a class='" + (categoryFilter.isEmpty() ? "active" : "") + "' href='/?" + sortQuery + "'>すべてのカテゴリ</a>"; // 現在の並び替えを保って全カテゴリを表示するリンクを追加します。
                 List<String> categories = new ArrayList<>(); // 表示するカテゴリ一覧を用意します。
                 for (Todo todo : allTodos) { // 全Todoからカテゴリを確認します。
                     String category = todo.getCategory(); // Todoのカテゴリを取り出します。
@@ -395,7 +396,7 @@ public class App { // このプログラムのクラス名をAppにします。
                     } // カテゴリの重複確認を終えます。
                 } // カテゴリ一覧の作成を終えます。
                 for (String category : categories) { // カテゴリごとにリンクを作ります。
-                    html += "<a class='" + (categoryFilter.equals(category) ? "active" : "") + "' href='/search?category=" + escapeHtml(category) + "'>" + escapeHtml(category) + "</a>"; // カテゴリ絞り込みリンクを追加します。
+                    html += "<a class='" + (categoryFilter.equals(category) ? "active" : "") + "' href='/search?category=" + URLEncoder.encode(category, StandardCharsets.UTF_8) + "&" + sortQuery + "'>" + escapeHtml(category) + "</a>"; // カテゴリ絞り込み後も現在の並び替えを保ちます。
                 } // カテゴリリンクの作成を終えます。
                 html += "</nav>"; // カテゴリ絞り込みを終了します。
 
